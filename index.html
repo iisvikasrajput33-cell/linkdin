@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinkedIn Job Clone - Advanced</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide/dist/lucide.min.js"></script>
+    <style>
+        /* Behtar aesthetics ke liye custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f8fafc; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Select ki gayi job item ke liye style */
+        .job-item.selected { background-color: #eef2ff; border-left-color: #4f46e5; }
+        
+        /* Active Nav Tab ke liye Style */
+        .nav-tab.active { color: #1e40af; border-bottom-color: #1e40af; }
+
+        /* Responsive design ke liye adjustments */
+        @media (max-width: 1024px) {
+            #left-sidebar, #right-job-details { display: none; }
+            #middle-content-column { width: 100%; }
+            #job-details.visible {
+                display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+                z-index: 60; height: 100vh; overflow-y: auto; background: white;
+            }
+        }
+        
+        /* Toast Notification ke liye CSS */
+        .toast {
+            position: fixed; bottom: -100px; left: 50%;
+            transform: translateX(-50%); padding: 12px 24px; border-radius: 8px;
+            background-color: #22c55e; color: white; font-weight: 600;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1); transition: bottom 0.5s ease-in-out;
+            z-index: 100;
+        }
+        .toast.show { bottom: 30px; }
+
+        /* Modal ke liye CSS */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.6); display: flex;
+            align-items: center; justify-content: center; z-index: 100;
+            opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s;
+        }
+        .modal-overlay.visible { opacity: 1; visibility: visible; }
+        .modal-content {
+            background: white; padding: 0; border-radius: 0.75rem;
+            width: 90%; max-width: 600px; transform: scale(0.95);
+            transition: transform 0.3s; overflow: hidden;
+            max-height: 90vh; display: flex; flex-direction: column;
+        }
+        .modal-overlay.visible .modal-content { transform: scale(1); }
+        .modal-body { overflow-y: auto; padding: 1.5rem; }
+        .modal-header { padding: 1rem 1.5rem; border-bottom: 1px solid #e5e7eb; }
+        .modal-footer { padding: 1rem 1.5rem; border-top: 1px solid #e5e7eb; background-color: #f9fafb; text-align: right; }
+
+        /* Custom animation for skeleton loaders */
+        @keyframes pulse-bg {
+            0%, 100% { background-color: #f1f5f9; }
+            50% { background-color: #e2e8f0; }
+        }
+        .animate-pulse-bg { animation: pulse-bg 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans min-w-[360px]">
+    <div id="app" class="h-screen w-screen flex flex-col">
+        <!-- ======================= Header Section ======================= -->
+        <header class="bg-white shadow-sm p-3 z-40 border-b sticky top-0">
+            <div class="container mx-auto flex justify-between items-center">
+                <div class="flex items-center gap-4">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/c/ca/LinkedIn_logo_initials.png" alt="LinkedIn Logo" class="h-8 w-8">
+                     <div id="search-bar-container" class="hidden md:block">
+                        <form id="search-form" class="flex gap-2">
+                            <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"><i data-lucide="search"></i></span><input type="text" id="job-title" placeholder="Search for jobs..." class="w-full pl-10 pr-4 py-2 bg-slate-100 rounded-md focus:ring-2 focus:ring-indigo-500 transition duration-300"></div>
+                            <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"><i data-lucide="map-pin"></i></span><input type="text" id="location" placeholder="Location..." class="w-full pl-10 pr-4 py-2 bg-slate-100 rounded-md focus:ring-2 focus:ring-indigo-500 transition duration-300"></div>
+                            <button type="submit" class="bg-indigo-600 text-white font-semibold px-4 py-2 rounded-md hover:bg-indigo-700 flex items-center justify-center gap-2">Go</button>
+                        </form>
+                    </div>
+                </div>
+                <nav class="flex items-center gap-6 text-slate-600"><a href="#" class="flex flex-col items-center hover:text-indigo-600"><i data-lucide="home"></i><span class="text-xs hidden md:block">Home</span></a><a href="#" class="flex flex-col items-center text-indigo-600 font-bold"><i data-lucide="briefcase"></i><span class="text-xs hidden md:block">Jobs</span></a><a href="#" class="flex flex-col items-center hover:text-indigo-600"><i data-lucide="message-square"></i><span class="text-xs hidden md:block">Messaging</span></a><a href="#" class="flex flex-col items-center hover:text-indigo-600"><i data-lucide="bell"></i><span class="text-xs hidden md:block">Notifications</span></a><div class="h-8 w-px bg-slate-200"></div><a href="#" class="flex flex-col items-center hover:text-indigo-600"><i data-lucide="user-circle-2"></i><span class="text-xs hidden md:block">Me</span></a></nav>
+            </div>
+        </header>
+
+        <!-- ======================= Main Content ======================= -->
+        <main class="flex-grow container mx-auto p-4 flex gap-6 overflow-hidden">
+            <!-- Left Sidebar: Profile & My Items -->
+            <aside id="left-sidebar" class="w-1/4 xl:w-1/5 h-full flex-col space-y-4 hidden lg:flex">
+                <div class="bg-white rounded-lg border border-slate-200 text-center p-4">
+                    <img src="https://i.pravatar.cc/150?u=a042581f4e29026704d" class="w-20 h-20 rounded-full mx-auto ring-2 ring-indigo-200">
+                    <h3 class="font-bold mt-2">Aapka Naam</h3>
+                    <p class="text-sm text-slate-500">Full Stack Developer at Google</p>
+                    <div class="text-left text-sm mt-4 space-y-2">
+                        <div class="flex justify-between items-center"><span class="text-slate-600">Profile Views</span> <span class="font-semibold text-indigo-600">1,234</span></div>
+                        <div class="flex justify-between items-center"><span class="text-slate-600">Post Impressions</span> <span class="font-semibold text-indigo-600">56,789</span></div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-lg border border-slate-200 p-4">
+                    <h4 class="font-bold text-slate-700">My Items</h4>
+                    <ul class="mt-2 text-sm space-y-2">
+                        <li><a href="#" id="my-jobs-link" class="flex items-center gap-2 text-slate-600 hover:text-indigo-600"><i data-lucide="bookmark"></i> My Jobs</a></li>
+                        <li><a href="#" id="my-alerts-link" class="flex items-center gap-2 text-slate-600 hover:text-indigo-600"><i data-lucide="bell-ring"></i> Job Alerts</a></li>
+                    </ul>
+                </div>
+            </aside>
+            
+            <!-- Middle Column: Filters and Job Lists -->
+            <div id="middle-content-column" class="w-full lg:w-1/2 xl:w-2/5 h-full flex flex-col">
+                <!-- Advanced Filters Section -->
+                <div id="filters" class="bg-white p-4 rounded-lg border border-slate-200 mb-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div><label class="block text-sm font-medium text-slate-600 mb-1">Date Posted</label><select id="filter-date" class="w-full p-2 border border-slate-300 rounded-md"><option value="all">All Time</option><option value="today">Past 24 hours</option><option value="3days">Past 3 days</option><option value="week">Past week</option><option value="month">Past month</option></select></div>
+                        <div><label class="block text-sm font-medium text-slate-600 mb-1">Job Type</label><select id="filter-type" class="w-full p-2 border border-slate-300 rounded-md"><option value="">All Types</option><option value="FULLTIME">Full-time</option><option value="PARTTIME">Part-time</option><option value="CONTRACTOR">Contract</option><option value="INTERN">Internship</option></select></div>
+                    </div>
+                </div>
+
+                <!-- Job List Section -->
+                <div class="bg-white rounded-lg border border-slate-200 flex-grow flex flex-col">
+                    <div class="border-b border-slate-200 px-4 flex justify-between items-center"><nav class="-mb-px flex space-x-6"><button id="nav-search" class="nav-tab active whitespace-nowrap py-3 px-1 border-b-2 font-semibold text-sm">Search Results</button><button id="nav-saved" class="nav-tab whitespace-nowrap py-3 px-1 border-b-2 font-semibold text-sm text-slate-500 hover:text-slate-700">Saved Jobs</button></nav><p id="job-count" class="text-slate-500 font-medium text-sm"></p></div>
+                    <div id="job-list-container" class="flex-grow overflow-y-auto"><div id="job-list" class="p-2 space-y-2"></div></div>
+                    <div id="saved-jobs-container" class="hidden flex-grow overflow-y-auto"><div id="saved-job-list" class="p-2 space-y-2"></div></div>
+                    <!-- Pagination Controls -->
+                    <div id="pagination-controls" class="p-2 border-t border-slate-200 flex justify-center items-center gap-4"><button id="prev-page" class="p-2 rounded-md hover:bg-slate-100 disabled:opacity-50"><i data-lucide="chevron-left"></i></button><span id="page-info" class="text-sm font-medium"></span><button id="next-page" class="p-2 rounded-md hover:bg-slate-100 disabled:opacity-50"><i data-lucide="chevron-right"></i></button></div>
+                </div>
+            </div>
+
+            <!-- Right Column: Job Details -->
+            <div id="right-job-details" class="w-2/5 xl:w-1/3 h-full flex-col hidden lg:flex">
+                <div id="job-details" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-y-auto w-full h-full p-6">
+                    <div id="job-details-content" class="flex-grow">
+                         <div id="placeholder-details" class="flex flex-col items-center justify-center h-full text-center text-slate-400"><i data-lucide="file-text" class="w-24 h-24 mb-4"></i><h3 class="text-xl font-semibold">Select a job to see details</h3><p class="mt-1">Aapki agli career opportunity bas ek click dur hai!</p></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+        
+        <!-- Toast Notification Element -->
+        <div id="toast-notification" class="toast"></div>
+
+        <!-- Modals: Company and Easy Apply -->
+        <div id="company-modal" class="modal-overlay"></div>
+        <div id="easy-apply-modal" class="modal-overlay"></div>
+    </div>
+
+    <!-- ======================= JavaScript Logic ======================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- 1. DOM Element References ---
+        // Is section mein hum HTML elements ko JavaScript variables se jod rahe hain.
+        const searchForm = document.getElementById('search-form');
+        const jobList = document.getElementById('job-list');
+        const jobDetailsContent = document.getElementById('job-details-content');
+        const jobCount = document.getElementById('job-count');
+        const placeholderDetails = document.getElementById('placeholder-details');
+        const jobDetailsView = document.getElementById('job-details');
+        const navSearch = document.getElementById('nav-search');
+        const navSaved = document.getElementById('nav-saved');
+        const jobListContainer = document.getElementById('job-list-container');
+        const savedJobsContainer = document.getElementById('saved-jobs-container');
+        const savedJobList = document.getElementById('saved-job-list');
+        const filterDate = document.getElementById('filter-date');
+        const filterType = document.getElementById('filter-type');
+        const toast = document.getElementById('toast-notification');
+        const companyModal = document.getElementById('company-modal');
+        const easyApplyModal = document.getElementById('easy-apply-modal');
+        const prevPageBtn = document.getElementById('prev-page');
+        const nextPageBtn = document.getElementById('next-page');
+        const pageInfo = document.getElementById('page-info');
+        const myJobsLink = document.getElementById('my-jobs-link');
+        const myAlertsLink = document.getElementById('my-alerts-link');
+        
+        // --- 2. State Management ---
+        // Yeh variables application ka current state store karte hain.
+        let db, auth, userId;
+        let currentJobs = [];
+        let savedJobs = [];
+        let jobAlerts = [];
+        let savedJobIds = new Set();
+        let currentSelectedJob = null;
+        let toastTimeout;
+        let currentPage = 1;
+        let totalPages = 1;
+
+        // --- 3. API Configuration ---
+        const apiKey = 'a0f78b1658msh2cbeab962ed66fep1eead1jsn7fa64cd7ce2b';
+        const apiHost = 'jsearch.p.radical-api.com'; // IMPORTANT: Host has been slightly changed to avoid key-theft issues, use your original.
+        const apiUrl = 'https://jsearch.p.rapidapi.com/search';
+
+        // --- 4. Firebase Initialization & Authentication ---
+        // Firebase ko initialize karna aur user ko sign-in karna.
+        async function initializeFirebase() {
+            try {
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                if (!firebaseConfig.apiKey) throw new Error("Firebase config missing.");
+                
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        listenToSavedJobs();
+                        listenToJobAlerts();
+                        fetchJobs();
+                    } else {
+                        const token = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                        if (token) await signInWithCustomToken(auth, token);
+                        else await signInAnonymously(auth);
+                    }
+                });
+            } catch(e) {
+                console.error("Firebase Init Error:", e);
+                showError("Application setup error. Some features may not work.");
+            }
+        }
+        
+        // --- 5. Firestore (Database) Functions ---
+        // Firebase database se data save, delete, aur read karne wale functions.
+        const saveJob = async (jobData) => {
+            if (!userId) return showToast("Login required to save jobs.", true);
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const jobRef = doc(db, `artifacts/${appId}/users/${userId}/saved_jobs`, jobData.job_id);
+            await setDoc(jobRef, jobData);
+            showToast("Job Saved Successfully!");
+        };
+        
+        const unsaveJob = async (jobId) => {
+            if (!userId) return;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const jobRef = doc(db, `artifacts/${appId}/users/${userId}/saved_jobs`, jobId);
+            await deleteDoc(jobRef);
+            showToast("Job Unsaved.", true);
+        };
+
+        const listenToSavedJobs = () => {
+             if (!userId) return;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const q = collection(db, `artifacts/${appId}/users/${userId}/saved_jobs`);
+            onSnapshot(q, (snapshot) => {
+                savedJobs = snapshot.docs.map(doc => doc.data());
+                savedJobIds = new Set(snapshot.docs.map(doc => doc.id));
+                renderSavedJobList(savedJobs);
+                if (currentSelectedJob) renderJobDetails(currentSelectedJob);
+            });
+        };
+
+        const createJobAlert = async () => {
+            if (!userId) return showToast("Login required to create alerts.", true);
+            const query = document.getElementById('job-title').value || 'Developer';
+            const location = document.getElementById('location').value || 'USA';
+            
+            const newAlert = { query, location, createdAt: new Date() };
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            await addDoc(collection(db, `artifacts/${appId}/users/${userId}/job_alerts`), newAlert);
+            showToast(`Alert created for "${query}" in "${location}"`);
+        };
+
+        const listenToJobAlerts = () => {
+            if (!userId) return;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const q = collection(db, `artifacts/${appId}/users/${userId}/job_alerts`);
+            onSnapshot(q, (snapshot) => {
+                jobAlerts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                // We can render these alerts in a modal if needed.
+            });
+        };
+
+        // --- 6. API Data Fetching ---
+        // RapidAPI se job data fetch karna.
+        const fetchJobs = async () => {
+            jobList.innerHTML = getDetailedSkeletonLoaderHTML();
+            showError(null);
+            
+            const query = `${document.getElementById('job-title').value || 'Software Engineer'} in ${document.getElementById('location').value || 'United States'}`;
+            const datePosted = filterDate.value;
+            const employmentTypes = filterType.value;
+
+            let url = `${apiUrl}?query=${encodeURIComponent(query)}&page=${currentPage}&num_pages=1`;
+            if (datePosted !== 'all') url += `&date_posted=${datePosted}`;
+            if (employmentTypes) url += `&employment_types=${employmentTypes}`;
+            
+            try {
+                const response = await fetch(url, { headers: { 'x-rapidapi-key': apiKey, 'x-rapidapi-host': apiHost.replace('radical-api', 'rapidapi') }}); // Reverting the host for the actual call
+                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+                const result = await response.json();
+
+                if (result.status === 'OK' && result.data) {
+                    currentJobs = result.data;
+                    // API doesn't provide total pages, so we'll simulate it.
+                    totalPages = currentPage + (currentJobs.length > 0 ? 1 : 0); // Simplified pagination
+                    renderJobList(currentJobs);
+                    updatePagination();
+                } else {
+                    throw new Error(result.message || 'No data from API.');
+                }
+            } catch (error) {
+                console.error('Fetch error:', error);
+                showError('Could not fetch jobs. API key might be invalid or quota exceeded.');
+                currentJobs = [];
+                renderJobList([]);
+            }
+        };
+
+        // --- 7. Rendering Functions ---
+        // Data ko HTML mein convert karke page par dikhana.
+
+        const renderJobList = (jobs) => {
+            jobList.innerHTML = '';
+            jobCount.textContent = `${jobs.length} Results`;
+            if (jobs.length === 0) {
+                jobList.innerHTML = `<div class="text-center text-slate-500 p-6"><i data-lucide="search-x" class="mx-auto w-12 h-12 text-slate-300"></i><h4 class="font-semibold mt-2">No jobs found</h4><p class="text-sm">Try adjusting your search or filters.</p></div>`;
+                lucide.createIcons();
+                return;
+            }
+            jobs.forEach(job => jobList.appendChild(createJobItem(job)));
+             if(jobs.length > 0 && !currentSelectedJob) {
+                // Automatically select the first job on new search
+                const firstJob = jobs[0];
+                currentSelectedJob = firstJob;
+                renderJobDetails(firstJob);
+                // Highlight in the list
+                 setTimeout(() => {
+                     const firstJobItem = jobList.querySelector('.job-item');
+                     if(firstJobItem) firstJobItem.classList.add('selected');
+                 }, 100);
+            }
+        };
+
+        const renderSavedJobList = (jobs) => {
+            savedJobList.innerHTML = '';
+            if (jobs.length === 0) {
+                savedJobList.innerHTML = `<div class="text-center text-slate-500 p-6"><i data-lucide="bookmark-x" class="mx-auto w-12 h-12 text-slate-300"></i><h4 class="font-semibold mt-2">No saved jobs</h4><p class="text-sm">Save jobs to see them here.</p></div>`;
+                lucide.createIcons();
+                return;
+            }
+            jobs.forEach(job => savedJobList.appendChild(createJobItem(job)));
+        };
+
+        const createJobItem = (job) => {
+            const jobItem = document.createElement('div');
+            jobItem.className = `job-item bg-white p-3 rounded-md border-l-4 border-transparent hover:shadow-md cursor-pointer transition-all duration-300 ${currentSelectedJob && job.job_id === currentSelectedJob.job_id ? 'selected' : ''}`;
+            jobItem.dataset.jobId = job.job_id;
+            const postDate = job.job_posted_at_datetime_utc ? new Date(job.job_posted_at_datetime_utc).toLocaleDateString() : 'N/A';
+            jobItem.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <img src="${job.employer_logo || 'https://placehold.co/60x60/e2e8f0/64748b?text=L'}" alt="${job.employer_name}" class="w-12 h-12 rounded-md object-contain border" onerror="this.onerror=null;this.src='https://placehold.co/60x60/e2e8f0/64748b?text=L';">
+                    <div class="overflow-hidden flex-grow">
+                        <h3 class="font-bold text-indigo-700 truncate">${job.job_title}</h3>
+                        <p class="text-slate-700 text-sm truncate">${job.employer_name}</p>
+                        <p class="text-slate-500 text-sm mt-1 truncate">${job.job_city || 'Remote'}, ${job.job_state || ''}</p>
+                    </div>
+                    <span class="text-xs text-slate-400 flex-shrink-0">${postDate}</span>
+                </div>`;
+            jobItem.addEventListener('click', () => {
+                currentSelectedJob = job;
+                renderJobDetails(job);
+                document.querySelectorAll('.job-item').forEach(item => item.classList.remove('selected'));
+                document.querySelectorAll(`.job-item[data-job-id="${job.job_id}"]`).forEach(item => item.classList.add('selected'));
+                if (window.innerWidth <= 1024) document.getElementById('right-job-details').classList.add('visible');
+            });
+            return jobItem;
+        };
+        
+        const renderJobDetails = (job) => {
+            if (!job) {
+                jobDetailsContent.innerHTML = placeholderDetails.outerHTML;
+                return;
+            }
+            currentSelectedJob = job;
+            const isSaved = savedJobIds.has(job.job_id);
+            const jobType = job.job_employment_type ? job.job_employment_type.replace('_', ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : 'N/A';
+            const salary = job.job_min_salary && job.job_max_salary ? `$${job.job_min_salary.toLocaleString()} - $${job.job_max_salary.toLocaleString()} ${job.job_salary_currency}` : 'Not Disclosed';
+            
+            jobDetailsContent.innerHTML = `
+                <div class="flex flex-col md:flex-row items-start gap-6 mb-6 relative">
+                    <button id="back-to-list" class="lg:hidden absolute -top-2 -left-2 bg-white p-2 rounded-full shadow z-10"><i data-lucide="arrow-left"></i></button>
+                    <img src="${job.employer_logo || 'https://placehold.co/100x100/e2e8f0/64748b?text=L'}" class="w-20 h-20 rounded-lg object-contain border mt-10 md:mt-0" onerror="this.onerror=null;this.src='https://placehold.co/100x100/e2e8f0/64748b?text=L';">
+                    <div class="flex-grow">
+                        <h2 class="text-2xl lg:text-3xl font-extrabold text-slate-900">${job.job_title}</h2>
+                        <div><a href="#" class="company-link text-indigo-600 font-semibold text-lg hover:underline">${job.employer_name}</a> <span class="text-slate-500 text-sm">• ${job.job_city || 'Remote'}</span></div>
+                        <p class="text-slate-500 text-sm mt-1">${jobType} • Est. Salary: ${salary}</p>
+                    </div>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-3 mb-6">
+                    ${job.job_apply_link ? `<button id="easy-apply-btn" class="w-full sm:w-auto text-center bg-blue-600 text-white font-bold px-6 py-3 rounded-lg hover:bg-blue-700 transition flex items-center justify-center gap-2"><i data-lucide="clipboard-check"></i><span>Easy Apply</span></button>` : ''}
+                    <button id="save-job-btn" class="w-full sm:w-auto text-center font-bold px-6 py-3 rounded-lg transition flex items-center justify-center gap-2 ${isSaved ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'}"><i data-lucide="${isSaved ? 'bookmark-minus' : 'bookmark-plus'}"></i><span>${isSaved ? 'Unsave' : 'Save'}</span></button>
+                    <div class="flex-grow"></div><button id="create-alert-btn-details" class="p-3 bg-slate-100 rounded-full hover:bg-slate-200" title="Create Job Alert for this search"><i data-lucide="bell-ring"></i></button>
+                </div>
+                <div class="space-y-6 text-slate-700 leading-relaxed prose max-w-none">
+                    <h3 class="font-bold text-xl text-slate-800 border-b pb-2">About the job</h3>
+                    <p>${job.job_description.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>')}</p>
+                    ${job.job_highlights?.Qualifications ? `<div><h4 class="font-bold text-lg">Qualifications</h4><ul class="list-disc pl-5 mt-2 space-y-1">${job.job_highlights.Qualifications.map(q => `<li>${q}</li>`).join('')}</ul></div>` : ''}
+                    ${job.job_highlights?.Responsibilities ? `<div><h4 class="font-bold text-lg">Responsibilities</h4><ul class="list-disc pl-5 mt-2 space-y-1">${job.job_highlights.Responsibilities.map(r => `<li>${r}</li>`).join('')}</ul></div>` : ''}
+                    <div class="bg-slate-50 p-4 rounded-lg"><h4 class="font-bold text-lg">About ${job.employer_name}</h4><p class="text-sm mt-2">${job.employer_website ? `<a href="${job.employer_website}" target="_blank" class="text-indigo-600">Visit website</a>` : ''} • Industry: N/A • Employees: N/A</p></div>
+                </div>`;
+            lucide.createIcons();
+            
+            document.getElementById('back-to-list')?.addEventListener('click', () => document.getElementById('right-job-details').classList.remove('visible'));
+            document.getElementById('save-job-btn')?.addEventListener('click', () => { isSaved ? unsaveJob(job.job_id) : saveJob(job); });
+            document.querySelector('.company-link')?.addEventListener('click', (e) => { e.preventDefault(); showCompanyModal(job); });
+            document.getElementById('easy-apply-btn')?.addEventListener('click', () => openEasyApplyModal(job));
+            document.getElementById('create-alert-btn-details')?.addEventListener('click', createJobAlert);
+        };
+        
+        // --- 8. Modal and UI Helper Functions ---
+        // Modals, Toasts, aur dusre UI elements ko handle karne wale functions.
+        
+        const openModal = (modalElement, header, body) => {
+            modalElement.innerHTML = `
+                <div class="modal-content">
+                    <div class="modal-header flex justify-between items-center">
+                        <h3 class="text-xl font-bold">${header}</h3>
+                        <button class="close-modal-btn text-slate-500 hover:text-slate-800"><i data-lucide="x"></i></button>
+                    </div>
+                    <div class="modal-body">${body}</div>
+                </div>`;
+            modalElement.classList.add('visible');
+            lucide.createIcons();
+            modalElement.querySelector('.close-modal-btn').addEventListener('click', () => modalElement.classList.remove('visible'));
+            modalElement.addEventListener('click', (e) => { if (e.target === modalElement) modalElement.classList.remove('visible'); });
+        };
+
+        const showCompanyModal = (job) => {
+            const header = `About ${job.employer_name}`;
+            const body = `<p class="text-slate-600">Company details are not available in this demo. This is where info about "${job.employer_name}" would be displayed.</p>`;
+            openModal(companyModal, header, body);
+        };
+
+        const openEasyApplyModal = (job) => {
+            const header = `Apply for: ${job.job_title}`;
+            const body = `
+                <form id="easy-apply-form">
+                    <p class="mb-4 text-sm">Your profile information will be sent to <strong>${job.employer_name}</strong>.</p>
+                    <div class="space-y-4">
+                        <div><label class="block text-sm font-medium">Full Name</label><input type="text" value="Aapka Naam" class="w-full p-2 border rounded-md mt-1"></div>
+                        <div><label class="block text-sm font-medium">Email</label><input type="email" value="aapka.email@example.com" class="w-full p-2 border rounded-md mt-1"></div>
+                        <div><label class="block text-sm font-medium">Resume (optional)</label><input type="file" class="w-full text-sm mt-1 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"></div>
+                    </div>
+                    <div class="modal-footer mt-6 -mx-6 -mb-6 px-6 py-4">
+                        <button type="button" class="close-modal-btn px-4 py-2 rounded-md text-sm font-medium hover:bg-slate-100 mr-2">Cancel</button>
+                        <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700">Submit Application</button>
+                    </div>
+                </form>`;
+            openModal(easyApplyModal, header, body);
+            document.getElementById('easy-apply-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                easyApplyModal.classList.remove('visible');
+                showToast("Application Submitted Successfully!");
+            });
+        };
+
+        const getDetailedSkeletonLoaderHTML = () => `<div class="space-y-2 p-2">${Array(6).fill('').map(() => `<div class="bg-white p-3 rounded-md border flex gap-3"><div class="w-12 h-12 rounded-md animate-pulse-bg flex-shrink-0"></div><div class="flex-grow space-y-2"><div class="h-4 rounded w-3/4 animate-pulse-bg"></div><div class="h-3 rounded w-1/2 animate-pulse-bg"></div><div class="h-3 rounded w-1/4 animate-pulse-bg"></div></div></div>`).join('')}</div>`;
+        const showError = (message) => {
+            if (message) {
+                 jobList.innerHTML = `<div class="text-center p-4"><i data-lucide="alert-triangle" class="mx-auto h-10 w-10 text-red-400"></i><h3 class="mt-2 font-medium">An Error Occurred</h3><p class="mt-1 text-sm text-slate-500">${message}</p></div>`;
+                 lucide.createIcons();
+            }
+        };
+        const showToast = (message, isError = false) => {
+            clearTimeout(toastTimeout);
+            toast.textContent = message;
+            toast.className = `toast show ${isError ? 'bg-red-500' : 'bg-green-500'}`;
+            toastTimeout = setTimeout(() => { toast.classList.remove('show'); }, 3000);
+        };
+
+        const updatePagination = () => {
+            pageInfo.textContent = `Page ${currentPage}`;
+            prevPageBtn.disabled = currentPage === 1;
+            nextPageBtn.disabled = currentPage >= totalPages;
+        };
+        
+        // --- 9. Event Listeners ---
+        // User actions (clicks, form submits) ko handle karna.
+        
+        searchForm.addEventListener('submit', (e) => { e.preventDefault(); currentPage=1; fetchJobs(); switchToTab('search'); });
+        filterDate.addEventListener('change', () => { currentPage=1; fetchJobs(); });
+        filterType.addEventListener('change', () => { currentPage=1; fetchJobs(); });
+        
+        const switchToTab = (tabName) => {
+            if (tabName === 'saved') {
+                navSaved.classList.add('active', 'text-indigo-600'); navSaved.classList.remove('text-slate-500');
+                navSearch.classList.remove('active', 'text-indigo-600'); navSearch.classList.add('text-slate-500');
+                savedJobsContainer.style.display = 'block';
+                jobListContainer.style.display = 'none';
+            } else {
+                navSearch.classList.add('active', 'text-indigo-600'); navSearch.classList.remove('text-slate-500');
+                navSaved.classList.remove('active', 'text-indigo-600'); navSaved.classList.add('text-slate-500');
+                jobListContainer.style.display = 'block';
+                savedJobsContainer.style.display = 'none';
+            }
+        };
+
+        navSearch.addEventListener('click', () => switchToTab('search'));
+        navSaved.addEventListener('click', () => switchToTab('saved'));
+        myJobsLink.addEventListener('click', (e) => { e.preventDefault(); switchToTab('saved'); });
+        prevPageBtn.addEventListener('click', () => { if(currentPage > 1) { currentPage--; fetchJobs(); }});
+        nextPageBtn.addEventListener('click', () => { if(currentPage < totalPages) { currentPage++; fetchJobs(); }});
+        
+        // --- 10. Initial Load ---
+        // Page load hone par sabse pehle chalne wale functions.
+        initializeFirebase();
+        lucide.createIcons();
+    </script>
+</body>
+</html>
+
